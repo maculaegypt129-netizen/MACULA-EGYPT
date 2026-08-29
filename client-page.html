@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Macula — لوحة تقارير العميل</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&family=Cairo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --m-purple:#8263CC;
+    --m-pink:#F159B3;
+    --fb:#4C7EF3;
+    --ig1:#F0577A;--ig2:#B14FE8;--ig3:#F5A24C;
+    --tiktok:#3FD8D0;
+    --yt:#F0475A;
+    --good:#3FCB8C;
+  }
+  html[data-theme="dark"]{
+    --ink:#000000;
+    --charcoal:#111114;
+    --surface:#17171B;
+    --graphite:#2A2A32;
+    --graphite-soft:#1E1E23;
+    --accent:#F159B3;
+    --accent-soft:rgba(241,89,179,.14);
+    --text:#F2F1F5;
+    --muted:#9A97A6;
+    --muted-2:#5C596A;
+    --glow-op:.16;
+  }
+  html[data-theme="light"]{
+    --ink:#F6F5FA;
+    --charcoal:#FFFFFF;
+    --surface:#FFFFFF;
+    --graphite:#E4E1EC;
+    --graphite-soft:#EDEBF3;
+    --accent:#B14FA8;
+    --accent-soft:rgba(177,79,168,.10);
+    --text:#211F29;
+    --muted:#6F6C7C;
+    --muted-2:#A3A0AF;
+    --glow-op:.08;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{background:var(--ink); color:var(--text); font-family:'Cairo',sans-serif; min-height:100vh;}
+  body{
+    background:
+      radial-gradient(circle at 82% -10%, rgba(130,99,204,var(--glow-op)), transparent 45%),
+      radial-gradient(circle at -10% 30%, rgba(241,89,179,var(--glow-op)), transparent 40%),
+      var(--ink);
+    overflow-x:hidden;
+    transition:background-color .35s ease, color .35s ease;
+  }
+  .mono{font-family:'IBM Plex Mono',monospace; direction:ltr; unicode-bidi:plaintext;}
+
+  @keyframes fadeInUp{ from{opacity:0; transform:translateY(14px);} to{opacity:1; transform:translateY(0);} }
+  @keyframes slideInRight{ from{opacity:0; transform:translateX(20px);} to{opacity:1; transform:translateX(0);} }
+  @keyframes pulseVal{ 0%{transform:scale(1); color:var(--accent);} 50%{transform:scale(1.12); color:var(--accent);} 100%{transform:scale(1); color:var(--text);} }
+  @keyframes spin{ from{transform:rotate(0deg);} to{transform:rotate(360deg);} }
+  .pulse{ animation:pulseVal .5s ease; display:inline-block; }
+  .spin-loader{animation:spin 1s linear infinite;}
+
+  /* ===== Top bar ===== */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:20px 32px; border-bottom:1px solid var(--graphite-soft);
+    transition:border-color .35s ease;
+  }
+  .brand{display:flex; align-items:center; gap:12px;}
+  .brand-mark{
+    width:36px; height:36px; border-radius:50%;
+    background: conic-gradient(from 200deg, var(--m-purple), var(--m-pink), var(--m-purple));
+    box-shadow:0 0 20px rgba(241,89,179,.35);
+    position:relative; display:flex; align-items:center; justify-content:center;
+  }
+  .brand-mark::after{ content:""; position:absolute; inset:3px; border-radius:50%; background:var(--ink); transition:background-color .35s ease;}
+  .brand-mark svg{position:relative; z-index:1; width:16px; height:16px;}
+  .brand-name{font-family:'Tajawal',sans-serif; font-weight:900; font-size:20px; letter-spacing:.3px;}
+  .brand-tag{font-size:11px; color:var(--muted-2); letter-spacing:.5px; margin-top:-2px;}
+
+  .topbar-controls{display:flex; align-items:center; gap:18px;}
+  .status-indicator{
+    display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted);
+    padding:8px 12px; border-radius:8px; background:var(--graphite-soft);
+  }
+  .status-dot{width:8px; height:8px; border-radius:50%; background:var(--good);}
+  .status-dot.offline{background:#E86A6A;}
+
+  /* ===== LOADING VIEW ===== */
+  #loading-view{
+    min-height:100vh;
+    display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:20px;
+  }
+  .loading-spinner{
+    width:48px; height:48px; border:3px solid var(--graphite);
+    border-top-color:var(--accent); border-radius:50%;
+    animation:spin 1s linear infinite;
+  }
+  .loading-text{color:var(--muted); font-size:14px;}
+
+  /* ===== NO CLIENT VIEW ===== */
+  #no-client-view{
+    min-height:100vh;
+    display:flex; align-items:center; justify-content:center;
+    padding:40px 20px;
+  }
+  .error-card{
+    width:100%; max-width:500px;
+    background:var(--surface); border:1px solid var(--graphite); border-radius:20px;
+    padding:40px 34px; text-align:center;
+  }
+  .error-icon{font-size:48px; margin-bottom:16px;}
+  .error-title{font-family:'Tajawal'; font-weight:900; font-size:22px; margin-bottom:8px;}
+  .error-text{color:var(--muted); font-size:13.5px; line-height:1.8; margin-bottom:24px;}
+  .error-code{
+    background:var(--charcoal); border:1px solid var(--graphite);
+    padding:12px 16px; border-radius:8px; font-family:'IBM Plex Mono';
+    font-size:11px; color:var(--muted-2); word-break:break-all;
+  }
+
+  /* ===== DASHBOARD VIEW ===== */
+  #dashboard-view{display:none; padding:32px; max-width:1280px; margin:0 auto;}
+  .dash-head{margin-bottom:26px; animation:fadeInUp .5s ease both;}
+  .dash-title-row{display:flex; align-items:center; gap:14px; margin-bottom:4px;}
+  .dash-eyebrow{color:var(--accent); font-size:12px; font-weight:600; letter-spacing:.5px; margin-bottom:6px;}
+  .dash-title{font-family:'Tajawal'; font-weight:900; font-size:28px;}
+  .dash-sub{color:var(--muted); font-size:13.5px; margin-top:6px;}
+  .avatar{
+    width:48px; height:48px; border-radius:50%; overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Tajawal'; font-weight:700; font-size:16px; color:#fff;
+    background:linear-gradient(135deg, var(--m-pink), var(--m-purple));
+    flex-shrink:0; border:2px solid rgba(255,255,255,.15);
+  }
+
+  .month-archive{
+    display:flex; align-items:center; gap:12px; margin-top:18px;
+    background:var(--surface); border:1px solid var(--graphite); border-radius:12px;
+    padding:10px 16px; width:fit-content; transition:background-color .35s ease, border-color .35s ease;
+  }
+  .month-archive-label{font-size:12.5px; color:var(--muted); white-space:nowrap;}
+  #month-select{
+    background:var(--charcoal); border:1px solid var(--graphite); color:var(--text);
+    padding:8px 12px; border-radius:8px; font-family:'Cairo'; font-size:13px; cursor:pointer; outline:none;
+  }
+  #month-select:focus{border-color:var(--accent);}
+
+  .platform-tabs{display:flex; gap:8px; margin:26px 0 22px; flex-wrap:wrap; animation:fadeInUp .55s ease both;}
+  .tab{
+    display:flex; align-items:center; gap:8px;
+    padding:9px 16px; border-radius:999px; border:1px solid var(--graphite);
+    background:var(--surface); font-size:13px; color:var(--muted); cursor:pointer;
+    transition:border-color .2s, background-color .2s, color .2s, transform .15s;
+  }
+  .tab:hover{transform:translateY(-1px);}
+  .tab.active{border-color:var(--accent); color:var(--text); background:var(--accent-soft);}
+
+  .cards-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:18px; animation:fadeInUp .6s ease both;}
+  .card{
+    background:var(--surface); border:1px solid var(--graphite); border-radius:16px;
+    padding:24px; transition:border-color .2s, transform .15s, background-color .35s ease;
+  }
+  .card:hover{border-color:var(--accent); transform:translateY(-2px);}
+  .card.new{animation:slideInRight .5s ease both;}
+  .card-eyebrow{font-size:11.5px; color:var(--muted-2); letter-spacing:.5px; margin-bottom:8px; display:flex; align-items:center; gap:6px;}
+  .card-eyebrow .spinner{width:12px; height:12px; border:2px solid var(--graphite); border-top-color:var(--accent); border-radius:50%; animation:spin .6s linear infinite;}
+  .card-title{font-family:'Tajawal'; font-weight:700; font-size:14px; color:var(--text); margin-bottom:6px;}
+  .card-value{font-family:'IBM Plex Mono'; font-size:28px; font-weight:600; color:var(--accent); margin-bottom:12px;}
+  .card-change{font-size:12px; color:var(--muted);}
+  .card-change.up{color:var(--good);}
+
+  .section{margin-top:34px;}
+  .section-title{font-family:'Tajawal'; font-weight:800; font-size:16px; margin-bottom:16px; display:flex; align-items:center; gap:10px;}
+  .section-title-icon{font-size:20px;}
+
+  .chart-placeholder{
+    background:var(--surface); border:1px solid var(--graphite); border-radius:16px;
+    padding:40px 24px; text-align:center; color:var(--muted);
+  }
+
+  .content-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:16px;}
+  .content-card{
+    background:var(--surface); border:1px solid var(--graphite); border-radius:14px;
+    overflow:hidden; transition:border-color .2s, transform .15s;
+    animation:fadeInUp .5s ease both;
+  }
+  .content-card:hover{border-color:var(--accent); transform:translateY(-2px);}
+  .content-thumb{
+    width:100%; aspect-ratio:1; background:var(--graphite-soft);
+    display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative;
+  }
+  .content-thumb img, .content-thumb video{width:100%; height:100%; object-fit:cover;}
+  .content-new{
+    position:absolute; top:8px; right:8px;
+    background:var(--accent); color:#fff; font-size:10px; font-weight:700;
+    padding:4px 8px; border-radius:6px; animation:slideInRight .3s ease;
+  }
+  .content-meta{padding:12px;}
+  .content-platform{
+    display:inline-block; font-size:10px; font-weight:700; padding:3px 8px;
+    border-radius:6px; margin-bottom:6px; color:#fff; background:var(--fb);
+  }
+  .content-platform.ig{background:linear-gradient(135deg, var(--ig1), var(--ig2)); }
+  .content-platform.tiktok{background:var(--tiktok); color:#000;}
+  .content-platform.yt{background:var(--yt);}
+  .content-caption{font-size:12px; color:var(--muted); line-height:1.5; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;}
+
+  .pulse-dot{
+    display:inline-block; width:8px; height:8px; border-radius:50%;
+    background:var(--good); animation:pulse .8s ease-in-out infinite;
+  }
+
+  @media(max-width:768px){
+    .topbar{padding:16px 20px;}
+    #dashboard-view{padding:20px;}
+    .cards-grid{grid-template-columns:1fr;}
+    .dash-title{font-size:22px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="M12 6v6l4 2"></path>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-name">Macula</div>
+      <div class="brand-tag">تقارير العميل</div>
+    </div>
+  </div>
+
+  <div class="topbar-controls">
+    <div class="status-indicator">
+      <div class="status-dot" id="status-dot"></div>
+      <span id="status-text">اتصال حي</span>
+    </div>
+  </div>
+</div>
+
+<!-- LOADING -->
+<div id="loading-view">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">جاري تحميل البيانات...</div>
+</div>
+
+<!-- NO CLIENT ERROR -->
+<div id="no-client-view" style="display:none;">
+  <div class="error-card">
+    <div class="error-icon">⚠️</div>
+    <div class="error-title">معرّف العميل غير صحيح</div>
+    <div class="error-text">
+      لم نتمكن من العثور على معرّف العميل. تأكد من أن الرابط صحيح.
+      <br><br>
+      يجب أن يكون الرابط بهذا الشكل:
+    </div>
+    <div class="error-code" id="example-url">...جاري التحميل</div>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard-view">
+  <div class="dash-head">
+    <div class="dash-eyebrow">👋 مرحباً بك</div>
+    <div class="dash-title-row">
+      <div class="avatar" id="dash-avatar">ع</div>
+      <div>
+        <div class="dash-title" id="dash-title">لوحة التقارير الخاصة بك</div>
+        <div class="dash-sub" id="dash-sub">معرّف العميل: <span class="mono" id="client-id-display">...</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="month-archive">
+    <label class="month-archive-label">الشهر:</label>
+    <select id="month-select">
+      <option>اختر شهراً...</option>
+    </select>
+  </div>
+
+  <!-- SUMMARY CARDS -->
+  <div class="platform-tabs" id="platform-tabs">
+    <div class="tab active" data-platform="all">الكل</div>
+    <div class="tab" data-platform="facebook">
+      <span style="color:var(--fb); font-size:16px;">f</span> فيسبوك
+    </div>
+    <div class="tab" data-platform="instagram">
+      <span style="font-size:14px;">📷</span> إنستجرام
+    </div>
+    <div class="tab" data-platform="tiktok">
+      <span style="color:var(--tiktok); font-size:14px;">♪</span> تيك توك
+    </div>
+    <div class="tab" data-platform="youtube">
+      <span style="color:var(--yt); font-size:16px;">▶</span> يوتيوب
+    </div>
+  </div>
+
+  <!-- REPORT IMAGE -->
+  <div class="section" id="report-image-section">
+    <div class="section-title">
+      <span class="section-title-icon">📊</span>
+      تقرير الشهر
+    </div>
+    <div id="report-image-wrapper">
+      <div class="chart-placeholder">لا يوجد تقرير مرفوع لهذا الشهر بعد</div>
+    </div>
+  </div>
+
+  <!-- CONTENT SECTION -->
+  <div class="section">
+    <div class="section-title">
+      <span class="section-title-icon">📸</span>
+      المنشورات والفيديوهات
+    </div>
+    <div class="content-grid" id="content-grid">
+      <div class="chart-placeholder">جاري التحميل...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ===================== STATE (يتم تهيئتها أولاً قبل أي كود قابل للفشل) =====================
+  let clientId = null;
+  let currentMonth = null;
+  let reportsByMonth = {};
+  let contentByMonth = {};
+  let platformReportsByMonth = {};
+  let currentPlatform = 'all';
+  let isConnected = false;
+  let realtimeSubscriptions = [];
+
+  // ===================== CONFIG =====================
+  const SUPABASE_URL = 'https://vytljppuhcpnadjdkbmq.supabase.co';
+  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ5dGxqcHB1aGNwbmFkamRrYm1xIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY3OTEzOTksImV4cCI6MjEwMjM2NzM5OX0.XBhOZH7vl5IUU4rmNrqeUUn0i9l69erZ73uRS5r3WQA';
+
+  let supabaseClient = null;
+  try {
+    if(SUPABASE_URL && SUPABASE_URL !== 'YOUR_SUPABASE_URL' && SUPABASE_KEY && SUPABASE_KEY !== 'YOUR_SUPABASE_ANON_KEY'){
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    }
+  } catch(e){
+    console.error('فشل الاتصال بـ Supabase:', e);
+    supabaseClient = null;
+  }
+
+  // ===================== INIT =====================
+  async function init(){
+    if(!supabaseClient){
+      showNoClient();
+      const box = document.getElementById('no-client-view');
+      if(box) box.innerHTML = '<div style="text-align:center; padding:20px; color:var(--pending);">⚠️ لم يتم ربط قاعدة البيانات بعد. يرجى إبلاغ الإدارة بذلك.</div>';
+      return;
+    }
+
+    // احصل على معرّف العميل من URL
+    const params = new URLSearchParams(window.location.search);
+    clientId = params.get('client_id') || params.get('id');
+
+    const example = `${window.location.origin}${window.location.pathname}?client_id=abc123def456`;
+    document.getElementById('example-url').textContent = example;
+
+    if(!clientId){
+      showNoClient();
+      return;
+    }
+
+    document.getElementById('client-id-display').textContent = clientId;
+
+    // احصل على اسم العميل واعرضه
+    await loadClientName();
+
+    // اتصل بقاعدة البيانات واحصل على البيانات
+    await loadClientData();
+    
+    // اشترك في التحديثات الحية (Real-time)
+    subscribeToUpdates();
+
+    showDashboard();
+    updateConnectionStatus(true);
+  }
+
+  // ===================== CLIENT NAME =====================
+  async function loadClientName(){
+    try {
+      const { data, error } = await supabaseClient
+        .from('clients')
+        .select('name')
+        .eq('id', clientId)
+        .single();
+
+      if(error) throw error;
+
+      const name = (data && data.name) ? data.name : clientId;
+      document.getElementById('dash-title').textContent = `تقارير ${name}`;
+      document.getElementById('dash-avatar').textContent = name.charAt(0).toUpperCase();
+    } catch(err) {
+      console.error('تعذر جلب اسم العميل:', err);
+      // اسم افتراضي لو حصل خطأ، من غير ما يوقف الصفحة
+    }
+  }
+
+  // ===================== LOAD DATA =====================
+  async function loadClientData(){
+    document.getElementById('loading-view').style.display = 'flex';
+    document.getElementById('dashboard-view').style.display = 'none';
+
+    try {
+      // احصل على التقارير الشهرية للعميل
+      const { data: reports, error } = await supabaseClient
+        .from('monthly_reports')
+        .select('*')
+        .eq('client_id', clientId)
+        .order('month_key', { ascending: false });
+
+      if(error) throw error;
+
+      reportsByMonth = {};
+      (reports || []).forEach(r => {
+        reportsByMonth[r.month_key] = r;
+      });
+
+      // احصل على المحتوى (صور وفيديوهات)
+      const { data: content, error: contentError } = await supabaseClient
+        .from('content')
+        .select('*')
+        .eq('client_id', clientId)
+        .order('created_at', { ascending: false });
+
+      if(contentError) throw contentError;
+
+      contentByMonth = {};
+      (content || []).forEach(c => {
+        const month = c.month_key;
+        if(!contentByMonth[month]) contentByMonth[month] = [];
+        contentByMonth[month].push(c);
+      });
+
+      // احصل على صورة تقرير كل منصة
+      const { data: platformReports, error: platformError } = await supabaseClient
+        .from('platform_reports')
+        .select('*')
+        .eq('client_id', clientId);
+
+      if(platformError) throw platformError;
+
+      platformReportsByMonth = {};
+      (platformReports || []).forEach(r => {
+        if(!platformReportsByMonth[r.month_key]) platformReportsByMonth[r.month_key] = {};
+        platformReportsByMonth[r.month_key][r.platform] = r.image_url;
+      });
+
+      rebuildMonthOptions();
+      
+      if(Object.keys(reportsByMonth).length > 0){
+        currentMonth = Object.keys(reportsByMonth).sort().reverse()[0];
+        loadMonth(currentMonth, false);
+      }
+
+    } catch(err) {
+      console.error('خطأ في تحميل البيانات:', err);
+      showNoClient();
+    }
+  }
+
+  // ===================== REAL-TIME SUBSCRIPTIONS =====================
+  function subscribeToUpdates(){
+    // اشترك في التقارير الجديدة والمحدثة
+    const reportsSubscription = supabaseClient
+      .channel(`public:monthly_reports`)
+      .on(
+        'postgres_changes',
+        { 
+          event: '*', 
+          schema: 'public', 
+          table: 'monthly_reports',
+          filter: `client_id=eq.${clientId}`
+        },
+        (payload) => {
+          console.log('تحديث تقرير جديد:', payload);
+          if(payload.eventType === 'INSERT' || payload.eventType === 'UPDATE'){
+            const data = payload.new;
+            reportsByMonth[data.month_key] = data;
+            rebuildMonthOptions();
+            if(!currentMonth) currentMonth = data.month_key;
+            loadMonth(currentMonth, true); // pulse للتأكيد على التحديث
+          }
+        }
+      )
+      .subscribe();
+
+    // اشترك في المحتوى الجديد
+    const contentSubscription = supabaseClient
+      .channel(`public:content`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'content',
+          filter: `client_id=eq.${clientId}`
+        },
+        (payload) => {
+          console.log('محتوى جديد:', payload);
+          const data = payload.new;
+          if(!contentByMonth[data.month_key]) contentByMonth[data.month_key] = [];
+          contentByMonth[data.month_key].unshift(data); // أضفه في الأعلى
+          
+          if(currentMonth === data.month_key){
+            renderContent(currentMonth, currentPlatform);
+            // أضف animation للعنصر الجديد
+            setTimeout(() => {
+              document.querySelectorAll('.content-card.new').forEach(card => {
+                card.classList.remove('new');
+              });
+            }, 500);
+          }
+        }
+      )
+      .subscribe();
+
+    // اشترك في تحديثات صور تقارير المنصات
+    const statsSubscription = supabaseClient
+      .channel(`public:platform_reports`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'platform_reports',
+          filter: `client_id=eq.${clientId}`
+        },
+        (payload) => {
+          if(payload.eventType === 'INSERT' || payload.eventType === 'UPDATE'){
+            const data = payload.new;
+            if(!platformReportsByMonth[data.month_key]) platformReportsByMonth[data.month_key] = {};
+            platformReportsByMonth[data.month_key][data.platform] = data.image_url;
+            if(currentMonth === data.month_key){
+              loadMonth(currentMonth, true);
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    realtimeSubscriptions.push(reportsSubscription, contentSubscription, statsSubscription);
+  }
+
+  // ===================== RENDER =====================
+  function rebuildMonthOptions(){
+    const select = document.getElementById('month-select');
+    const months = Object.keys(reportsByMonth).sort().reverse();
+    
+    select.innerHTML = '<option value="">اختر شهراً...</option>';
+    months.forEach(month => {
+      const opt = document.createElement('option');
+      opt.value = month;
+      opt.textContent = formatMonth(month);
+      select.appendChild(opt);
+    });
+
+    select.onchange = (e) => {
+      if(e.target.value){
+        currentMonth = e.target.value;
+        loadMonth(currentMonth, false);
+      }
+    };
+  }
+
+  function loadMonth(month, doPulse){
+    currentMonth = month;
+    document.getElementById('month-select').value = month;
+
+    renderSummary(month, currentPlatform, doPulse);
+    renderContent(month, currentPlatform);
+  }
+
+  function renderSummary(month, platform, doPulse){
+    const wrapper = document.getElementById('report-image-wrapper');
+
+    let imageUrl = null;
+    if(platform === 'all'){
+      const report = reportsByMonth[month];
+      imageUrl = report ? report.report_image_url : null;
+    } else {
+      const platformReports = platformReportsByMonth[month] || {};
+      imageUrl = platformReports[platform] || null;
+    }
+
+    if(imageUrl){
+      wrapper.innerHTML = `
+        <img src="${imageUrl}" alt="تقرير الشهر"
+          style="width:100%; max-width:720px; display:block; margin:0 auto; border-radius:12px; border:1px solid var(--graphite);">
+      `;
+      if(doPulse){
+        const img = wrapper.querySelector('img');
+        if(img){
+          img.style.transition = 'opacity .3s';
+          img.style.opacity = '0.3';
+          setTimeout(() => { img.style.opacity = '1'; }, 50);
+        }
+      }
+    } else {
+      wrapper.innerHTML = '<div class="chart-placeholder">لا يوجد تقرير مرفوع لهذا الشهر بعد</div>';
+    }
+  }
+
+  function renderContent(month, filter){
+    const content = (contentByMonth[month] || []).filter(c => 
+      filter === 'all' || c.platform === filter
+    );
+
+    const grid = document.getElementById('content-grid');
+    if(content.length === 0){
+      grid.innerHTML = '<div class="chart-placeholder">لا توجد منشورات في هذا الشهر</div>';
+      return;
+    }
+
+    grid.innerHTML = content.map(c => {
+      const thumb = c.thumbnail_url || c.media_url || '';
+      const isNew = isContentNew(c.created_at);
+      
+      return `
+        <div class="content-card ${isNew ? 'new' : ''}">
+          <div class="content-thumb">
+            ${thumb ? `<img src="${thumb}" alt="">` : '<div style="font-size:40px">📸</div>'}
+            ${isNew ? '<div class="content-new">جديد</div>' : ''}
+          </div>
+          <div class="content-meta">
+            <div class="content-platform ${c.platform}">${getPlatformLabel(c.platform)}</div>
+            <div class="content-caption">${escapeHtml(c.caption || '')}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // ===================== PLATFORM TABS =====================
+  document.addEventListener('click', (e) => {
+    if(e.target.closest('.tab')){
+      const tab = e.target.closest('.tab');
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      
+      currentPlatform = tab.dataset.platform;
+      if(currentMonth){
+        loadMonth(currentMonth, false);
+      }
+    }
+  });
+
+  // ===================== UTILITIES =====================
+  function formatNumber(n){
+    if(!n) return '0';
+    if(n >= 1000000) return (n/1000000).toFixed(1) + 'M';
+    if(n >= 1000) return (n/1000).toFixed(1) + 'K';
+    return n.toString();
+  }
+
+  function formatMonth(key){
+    // key format: "2024-01"
+    if(!key || key.length < 7) return key;
+    const [year, month] = key.split('-');
+    const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 
+                   'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    return `${months[parseInt(month)-1]} ${year}`;
+  }
+
+  function getPlatformLabel(platform){
+    const labels = {
+      'facebook': 'فيسبوك',
+      'instagram': 'إنستجرام',
+      'tiktok': 'تيك توك',
+      'youtube': 'يوتيوب'
+    };
+    return labels[platform] || platform;
+  }
+
+  function escapeHtml(text){
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  function isContentNew(createdAt){
+    if(!createdAt) return false;
+    const created = new Date(createdAt);
+    const now = new Date();
+    const diff = now - created;
+    return diff < 5 * 60 * 1000; // 5 دقائق
+  }
+
+  function pulseAll(ids){
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if(el){
+        el.classList.remove('pulse');
+        void el.offsetWidth;
+        el.classList.add('pulse');
+      }
+    });
+  }
+
+  function updateConnectionStatus(connected){
+    isConnected = connected;
+    const dot = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    
+    if(connected){
+      dot.classList.remove('offline');
+      text.textContent = 'اتصال حي';
+    } else {
+      dot.classList.add('offline');
+      text.textContent = 'محاولة إعادة الاتصال...';
+    }
+  }
+
+  function showDashboard(){
+    document.getElementById('loading-view').style.display = 'none';
+    document.getElementById('no-client-view').style.display = 'none';
+    document.getElementById('dashboard-view').style.display = 'block';
+  }
+
+  function showNoClient(){
+    document.getElementById('loading-view').style.display = 'none';
+    document.getElementById('dashboard-view').style.display = 'none';
+    document.getElementById('no-client-view').style.display = 'flex';
+  }
+
+  // ===================== STARTUP =====================
+  init();
+
+  // معالجة فقدان الاتصال
+  window.addEventListener('offline', () => updateConnectionStatus(false));
+  window.addEventListener('online', () => updateConnectionStatus(true));
+</script>
+
+</body>
+</html>

@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Macula — لوحة التحكم الإدارية</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&family=Cairo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --purple:#8263CC; --pink:#F159B3;
+    --pending:#F0C24C; --approved:#3FCB8C; --rejected:#E86A6A; --published:#4C7EF3;
+    --ink:#0B0B0E; --surface:#17171B; --graphite:#2A2A32; --graphite-soft:#1E1E23;
+    --text:#F2F1F5; --muted:#9A97A6; --muted-2:#5C596A;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{background:var(--ink); color:var(--text); font-family:'Cairo',sans-serif; min-height:100vh;}
+  body{background: radial-gradient(circle at 85% -10%, rgba(130,99,204,.14), transparent 45%), radial-gradient(circle at -10% 30%, rgba(241,89,179,.12), transparent 40%), var(--ink);}
+  .mono{font-family:'IBM Plex Mono',monospace; direction:ltr; unicode-bidi:plaintext;}
+  a{color:inherit;}
+  button{font-family:'Cairo'; cursor:pointer;}
+
+  @keyframes spin{ from{transform:rotate(0deg);} to{transform:rotate(360deg);} }
+  @keyframes slideInRight{ from{opacity:0; transform:translateX(20px);} to{opacity:1; transform:translateX(0);} }
+  .spinner{animation:spin .6s linear infinite;}
+
+  .topbar{display:flex; align-items:center; justify-content:space-between; padding:18px 28px; border-bottom:1px solid var(--graphite-soft);}
+  .brand{display:flex; align-items:center; gap:10px; font-family:'Tajawal'; font-weight:900; font-size:19px;}
+  .brand-dot{width:10px; height:10px; border-radius:50%; background:linear-gradient(135deg,var(--pink),var(--purple));}
+  .role-badge{font-size:11.5px; padding:4px 10px; border-radius:999px; border:1px solid var(--graphite); color:var(--muted); margin-inline-start:10px;}
+  .top-right{display:flex; align-items:center; gap:14px; font-size:13px; color:var(--muted);}
+
+  #main-view{max-width:1200px; margin:0 auto; padding:26px;}
+  .section-title{font-family:'Tajawal'; font-weight:800; font-size:17px; margin:26px 0 14px;}
+  .toolbar{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+  
+  /* CLIENT SELECTOR */
+  .client-selector{
+    background:var(--surface); border:1px solid var(--graphite); border-radius:12px; padding:16px;
+    margin-bottom:24px; display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;
+  }
+  .field{flex:1; min-width:200px;}
+  .field label{display:block; font-size:12.5px; color:var(--muted); margin-bottom:6px;}
+  .field input, .field select, .field textarea{
+    width:100%; background:var(--ink); border:1px solid var(--graphite); color:var(--text);
+    padding:11px 13px; border-radius:9px; font-family:'Cairo'; font-size:14px; outline:none;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus{border-color:var(--pink);}
+  .field input:disabled{opacity:.6; cursor:not-allowed;}
+
+  .client-list{
+    max-height:400px; overflow-y:auto; background:var(--ink); border:1px solid var(--graphite);
+    border-radius:8px; position:absolute; top:100%; left:0; right:0; z-index:10; display:none;
+  }
+  .client-list.active{display:block;}
+  .client-item{
+    padding:12px; border-bottom:1px solid var(--graphite-soft); cursor:pointer;
+    transition:background-color .15s;
+  }
+  .client-item:hover{background:var(--graphite-soft);}
+  .client-item-name{font-weight:600; color:var(--text);}
+  .client-item-id{font-size:11px; color:var(--muted-2); margin-top:2px;}
+
+  .client-status{
+    padding:12px 16px; background:var(--graphite-soft); border-radius:9px;
+    border:1px solid var(--graphite); font-size:13px;
+  }
+  .client-status.active{background:rgba(63,203,140,.14); border-color:var(--approved);}
+
+  .btn{
+    border:none; border-radius:9px; padding:11px 16px; font-weight:700; 
+    font-family:'Tajawal'; font-size:13px; cursor:pointer; transition:transform .15s;
+  }
+  .btn:active{transform:scale(.96);}
+  .btn-primary{background:linear-gradient(90deg,var(--pink),var(--purple)); color:#fff;}
+  .btn-primary:hover{filter:brightness(1.08);}
+  .btn-secondary{background:var(--surface); border:1px solid var(--graphite); color:var(--text);}
+  .btn-secondary:hover{border-color:var(--pink);}
+
+  /* FORMS */
+  .form-section{
+    background:var(--surface); border:1px solid var(--graphite); border-radius:14px;
+    padding:20px; margin-bottom:20px;
+  }
+  .form-row{display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:12px;}
+  .form-group{display:flex; flex-direction:column;}
+  .form-group label{font-size:12.5px; color:var(--muted); margin-bottom:6px;}
+  .form-group input{
+    background:var(--ink); border:1px solid var(--graphite); color:var(--text);
+    padding:10px 12px; border-radius:8px; font-family:'Cairo'; font-size:13px; outline:none;
+  }
+  .form-group input:focus{border-color:var(--pink);}
+  .form-group input[type="number"]{font-family:'IBM Plex Mono';}
+
+  /* MONTH SELECTOR */
+  .month-selector{
+    display:flex; gap:8px; align-items:center; margin-bottom:16px;
+  }
+  .month-selector label{font-size:13px; color:var(--muted);}
+  .month-selector input{
+    width:120px; background:var(--ink); border:1px solid var(--graphite); color:var(--text);
+    padding:8px 10px; border-radius:8px; font-family:'Cairo'; font-size:12px; outline:none;
+  }
+  .month-selector input:focus{border-color:var(--pink);}
+
+  /* CONTENT UPLOAD */
+  .upload-area{
+    border:2px dashed var(--graphite); border-radius:12px; padding:40px 20px; text-align:center;
+    background:var(--ink); cursor:pointer; transition:border-color .2s, background-color .2s;
+    position:relative;
+  }
+  .upload-area:hover{border-color:var(--pink); background:var(--graphite-soft);}
+  .upload-area.dragover{border-color:var(--pink); background:rgba(241,89,179,.08);}
+  .upload-area-icon{font-size:32px; margin-bottom:10px;}
+  .upload-area-text{color:var(--muted); font-size:13.5px; line-height:1.8;}
+  .upload-area-highlight{color:var(--pink); font-weight:600;}
+  #file-input{display:none;}
+
+  .uploaded-files{display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:12px; margin-top:16px;}
+  .file-card{
+    background:var(--graphite-soft); border:1px solid var(--graphite); border-radius:10px;
+    padding:12px; text-align:center; position:relative; animation:slideInRight .3s ease;
+  }
+  .file-card-thumb{
+    width:100%; aspect-ratio:1; background:var(--ink); border-radius:6px;
+    display:flex; align-items:center; justify-content:center; margin-bottom:8px; overflow:hidden;
+  }
+  .file-card-thumb img, .file-card-thumb video{width:100%; height:100%; object-fit:cover;}
+  .file-card-name{font-size:11px; color:var(--text); word-break:break-all; margin-bottom:8px;}
+  .file-card-remove{
+    width:24px; height:24px; border-radius:50%; background:var(--rejected);
+    color:#fff; border:none; font-size:12px; cursor:pointer; position:absolute; top:-8px; right:-8px;
+  }
+
+  /* SUCCESS/ERROR MESSAGES */
+  .alert{
+    padding:12px 16px; border-radius:9px; margin-bottom:12px; font-size:13px;
+    display:flex; align-items:center; gap:8px; animation:slideInRight .3s ease;
+  }
+  .alert-success{background:rgba(63,203,140,.14); color:var(--approved); border-left:3px solid var(--approved);}
+  .alert-error{background:rgba(232,106,106,.14); color:var(--rejected); border-left:3px solid var(--rejected);}
+  .alert-info{background:rgba(76,126,243,.14); color:var(--published); border-left:3px solid var(--published);}
+  .alert-close{background:none; border:none; color:inherit; cursor:pointer; font-size:16px;}
+
+  /* PLATFORM STATS TABS */
+  .platform-tabs{display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;}
+  .platform-tab{
+    padding:9px 16px; border-radius:999px; border:1px solid var(--graphite);
+    background:var(--ink); font-size:13px; color:var(--muted); cursor:pointer;
+    transition:border-color .2s, background-color .2s, color .2s;
+  }
+  .platform-tab.active{border-color:var(--pink); color:var(--text); background:rgba(241,89,179,.12);}
+
+  /* CLIENT LINK */
+  .client-link-box{
+    background:var(--graphite-soft); border:1px solid var(--graphite); border-radius:10px;
+    padding:16px; margin-bottom:16px; display:none;
+  }
+  .client-link-box.active{display:block;}
+  .client-link-label{font-size:12px; color:var(--muted); margin-bottom:8px;}
+  .client-link-input{
+    width:100%; background:var(--ink); border:1px solid var(--graphite); color:var(--text);
+    padding:12px; border-radius:8px; font-family:'IBM Plex Mono'; font-size:12px; outline:none;
+  }
+  .client-link-btn{
+    background:none; border:none; color:var(--pink); cursor:pointer; font-size:12px; font-weight:600;
+    margin-top:8px;
+  }
+
+  @media(max-width:768px){
+    .client-selector{flex-direction:column; align-items:stretch;}
+    .field{min-width:100%;}
+    .form-row{grid-template-columns:1fr;}
+    .uploaded-files{grid-template-columns:repeat(auto-fill, minmax(80px, 1fr));}
+  }
+</style>
+</head>
+<body>
+
+<!-- LOGIN OVERLAY -->
+<div id="login-overlay" style="position:fixed; inset:0; background:var(--ink); z-index:1000; display:flex; align-items:center; justify-content:center; padding:20px;">
+  <div style="background:var(--surface); border:1px solid var(--graphite); border-radius:14px; padding:32px; width:100%; max-width:340px; text-align:center;">
+    <div class="brand" style="justify-content:center; margin-bottom:20px;">
+      <div class="brand-dot"></div>
+      <div>Macula<span class="role-badge">👨‍💼 الإدارة</span></div>
+    </div>
+    <div style="color:var(--muted); font-size:13px; margin-bottom:18px;">أدخل كلمة المرور للدخول إلى لوحة التحكم</div>
+    <input type="password" id="login-password" placeholder="كلمة المرور" autocomplete="off"
+      style="width:100%; background:var(--ink); border:1px solid var(--graphite); color:var(--text); padding:12px 13px; border-radius:9px; font-family:'Cairo'; font-size:14px; outline:none; margin-bottom:10px; text-align:center;"
+      onkeydown="if(event.key==='Enter') checkPassword();">
+    <div id="login-error" style="color:var(--rejected); font-size:12.5px; margin-bottom:10px; display:none;">❌ كلمة المرور غير صحيحة</div>
+    <button class="btn btn-primary" style="width:100%;" onclick="checkPassword()">دخول</button>
+  </div>
+</div>
+
+<div id="app-content" style="display:none;">
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-dot"></div>
+    <div>Macula<span class="role-badge">👨‍💼 الإدارة</span></div>
+  </div>
+  <div class="top-right">
+    <span id="admin-name">Admin</span>
+  </div>
+</div>
+
+<div id="main-view">
+
+  <!-- CLIENT SELECTOR -->
+  <div class="section-title">اختر العميل</div>
+  <div class="client-selector">
+    <div class="field" style="flex:2;">
+      <label>اسم العميل</label>
+      <select id="client-select" onchange="onClientSelectChange()">
+        <option value="">— اختر عميل من القائمة —</option>
+      </select>
+    </div>
+    <div class="client-status" id="client-status" style="opacity:.5;">لم يتم اختيار عميل</div>
+  </div>
+
+  <!-- CLIENT LINK -->
+  <div class="client-link-box" id="client-link-box">
+    <div class="client-link-label">رابط العميل (انسخ وأرسله للعميل):</div>
+    <div style="display:flex; gap:8px;">
+      <input type="text" class="client-link-input" id="client-link" readonly>
+      <button class="client-link-btn" onclick="copyClientLink()">📋 نسخ</button>
+    </div>
+  </div>
+
+  <!-- MONTHLY REPORT FORM -->
+  <div class="section-title">📊 رفع التقرير الشهري</div>
+  <div id="alerts-container"></div>
+
+  <div class="form-section">
+    <div class="month-selector">
+      <label>الشهر:</label>
+      <input type="month" id="report-month" onchange="loadStatsValues()">
+    </div>
+
+    <div class="form-group" style="margin-bottom:8px;">
+      <label>صورة التقرير</label>
+    </div>
+    <div id="report-upload-area" class="upload-area" ondrop="handleReportDrop(event)" ondragover="handleReportDragOver(event)" ondragout="handleReportDragOut(event)" onclick="document.getElementById('report-file-input').click()">
+      <div class="upload-area-icon">📊</div>
+      <div class="upload-area-text">
+        اضغط هنا أو <span class="upload-area-highlight">اسحب صورة التقرير</span><br>
+        PNG, JPG
+      </div>
+    </div>
+    <input type="file" id="report-file-input" accept="image/*" onchange="handleReportFileSelect(event)">
+
+    <div class="uploaded-files" id="report-uploaded-preview"></div>
+
+    <button class="btn btn-primary" onclick="submitReport()" id="submit-report-btn" style="margin-top:16px;">
+      ✅ رفع التقرير
+    </button>
+  </div>
+
+  <!-- PLATFORM REPORT IMAGES -->
+  <div class="section-title">📈 تقرير كل منصة (صورة لكل منصة لنفس الشهر المختار فوق)</div>
+
+  <div class="form-section">
+    <div class="platform-tabs" id="stats-platform-tabs">
+      <div class="platform-tab active" data-platform="facebook">📘 فيسبوك</div>
+      <div class="platform-tab" data-platform="instagram">📷 إنستجرام</div>
+      <div class="platform-tab" data-platform="tiktok">🎵 تيك توك</div>
+      <div class="platform-tab" data-platform="youtube">▶️ يوتيوب</div>
+    </div>
+
+    <div id="platform-report-upload-area" class="upload-area" ondrop="handlePlatformReportDrop(event)" ondragover="handlePlatformReportDragOver(event)" ondragout="handlePlatformReportDragOut(event)" onclick="document.getElementById('platform-report-file-input').click()">
+      <div class="upload-area-icon">📊</div>
+      <div class="upload-area-text">
+        اضغط هنا أو <span class="upload-area-highlight">اسحب صورة تقرير هذه المنصة</span><br>
+        PNG, JPG
+      </div>
+    </div>
+    <input type="file" id="platform-report-file-input" accept="image/*" onchange="handlePlatformReportFileSelect(event)">
+
+    <div class="uploaded-files" id="platform-report-preview"></div>
+
+    <button class="btn btn-primary" onclick="submitPlatformReport()" id="submit-stats-btn" style="margin-top:16px;">
+      ✅ حفظ صورة هذه المنصة
+    </button>
+  </div>
+
+</div>
+</div><!-- /app-content -->
+
+<script>
+  // ===================== STATE (يتم تهيئتها أولاً قبل أي كود قابل للفشل) =====================
+  let selectedClientId = null;
+  let allClients = [];
+  let reportImageFile = null;
+  let currentStatsPlatform = 'facebook';
+  let platformReportImageFile = null;
+
+  // ===================== ADMIN LOGIN =====================
+  const ADMIN_PASSWORD = '123'; // كلمة مرور لوحة التحكم
+
+  function checkPassword(){
+    const input = document.getElementById('login-password');
+    if(input.value === ADMIN_PASSWORD){
+      if(!supabaseClient){
+        showSupabaseNotConfigured();
+        return;
+      }
+      document.getElementById('login-overlay').style.display = 'none';
+      document.getElementById('app-content').style.display = 'block';
+      init();
+    } else {
+      document.getElementById('login-error').style.display = 'block';
+      input.value = '';
+      input.focus();
+    }
+  }
+
+  // ===================== CONFIG =====================
+  const SUPABASE_URL = 'https://vytljppuhcpnadjdkbmq.supabase.co';
+  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ5dGxqcHB1aGNwbmFkamRrYm1xIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY3OTEzOTksImV4cCI6MjEwMjM2NzM5OX0.XBhOZH7vl5IUU4rmNrqeUUn0i9l69erZ73uRS5r3WQA';
+
+  let supabaseClient = null;
+  try {
+    if(SUPABASE_URL && SUPABASE_URL !== 'YOUR_SUPABASE_URL' && SUPABASE_KEY && SUPABASE_KEY !== 'YOUR_SUPABASE_ANON_KEY'){
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    }
+  } catch(e){
+    console.error('فشل الاتصال بـ Supabase:', e);
+    supabaseClient = null;
+  }
+
+  function showSupabaseNotConfigured(){
+    document.getElementById('login-error').style.display = 'none';
+    const box = document.getElementById('login-error');
+    box.style.display = 'block';
+    box.style.color = 'var(--pending)';
+    box.innerHTML = '⚠️ لم يتم ربط قاعدة البيانات بعد. افتح ملف admin-dashboard.html وضع SUPABASE_URL و SUPABASE_KEY الصحيحة من مشروعك على Supabase (السطرين الموجودين تحت CONFIG).';
+  }
+
+  // ===================== INIT =====================
+  async function init(){
+    // اختبر الاتصال وأحمّل العملاء
+    await loadClients();
+    
+    // اضبط الشهر الحالي في النموذج
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    document.getElementById('report-month').value = `${year}-${month}`;
+  }
+
+  // ===================== CLIENTS =====================
+  async function loadClients(){
+    try {
+      const { data, error } = await supabaseClient
+        .from('clients')
+        .select('*')
+        .order('name');
+
+      if(error) throw error;
+
+      allClients = data || [];
+      populateClientDropdown();
+    } catch(err) {
+      showAlert('خطأ في تحميل العملاء: ' + err.message, 'error');
+    }
+  }
+
+  function populateClientDropdown(){
+    const select = document.getElementById('client-select');
+    select.innerHTML = '<option value="">— اختر عميل من القائمة —</option>' +
+      allClients.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  }
+
+  function onClientSelectChange(){
+    const select = document.getElementById('client-select');
+    const clientId = select.value;
+    if(!clientId){
+      selectedClientId = null;
+      const status = document.getElementById('client-status');
+      status.classList.remove('active');
+      status.innerHTML = 'لم يتم اختيار عميل';
+      document.getElementById('client-link-box').classList.remove('active');
+      document.getElementById('submit-report-btn').disabled = true;
+      return;
+    }
+    const client = allClients.find(c => c.id === clientId);
+    selectClient(clientId, client ? client.name : clientId);
+  }
+
+  function selectClient(clientId, clientName){
+    selectedClientId = clientId;
+    
+    const status = document.getElementById('client-status');
+    status.classList.add('active');
+    status.innerHTML = `✅ تم اختيار: <strong>${escapeHtml(clientName)}</strong> <br><span class="mono" style="font-size:11px;">${clientId}</span>`;
+
+    // اعرض الرابط
+    const linkBox = document.getElementById('client-link-box');
+    linkBox.classList.add('active');
+    updateClientLink();
+
+    // فعّل الحقول
+    document.getElementById('submit-report-btn').disabled = false;
+
+    loadStatsValues();
+  }
+
+  // اسم ملف صفحة العميل (غيّره هنا لو غيّرت اسم الملف)
+  const CLIENT_PAGE_FILENAME = 'client-page.html';
+
+  function updateClientLink(){
+    const dir = window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/') + 1);
+    const url = `${window.location.origin}${dir}${CLIENT_PAGE_FILENAME}?client_id=${selectedClientId}`;
+    document.getElementById('client-link').value = url;
+  }
+
+  function copyClientLink(){
+    const input = document.getElementById('client-link');
+    input.select();
+    document.execCommand('copy');
+    showAlert('✅ تم نسخ الرابط بنجاح!', 'success');
+  }
+
+  // ===================== PLATFORM REPORT IMAGES =====================
+  function switchStatsPlatform(platform){
+    currentStatsPlatform = platform;
+    document.querySelectorAll('#stats-platform-tabs .platform-tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.platform === platform);
+    });
+    platformReportImageFile = null;
+    document.getElementById('platform-report-file-input').value = '';
+    loadStatsValues();
+  }
+
+  document.addEventListener('click', (e) => {
+    const tab = e.target.closest('#stats-platform-tabs .platform-tab');
+    if(tab){
+      switchStatsPlatform(tab.dataset.platform);
+    }
+  });
+
+  function handlePlatformReportDragOver(e){
+    e.preventDefault();
+    document.getElementById('platform-report-upload-area').classList.add('dragover');
+  }
+
+  function handlePlatformReportDragOut(){
+    document.getElementById('platform-report-upload-area').classList.remove('dragover');
+  }
+
+  function handlePlatformReportDrop(e){
+    e.preventDefault();
+    document.getElementById('platform-report-upload-area').classList.remove('dragover');
+    handlePlatformReportFileSelect({ target: { files: e.dataTransfer.files } });
+  }
+
+  function handlePlatformReportFileSelect(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    platformReportImageFile = file;
+    renderPlatformReportPreview(URL.createObjectURL(file), file.name);
+  }
+
+  function renderPlatformReportPreview(url, name){
+    const container = document.getElementById('platform-report-preview');
+    if(!url){
+      container.innerHTML = '';
+      return;
+    }
+    container.innerHTML = `
+      <div class="file-card">
+        <div class="file-card-thumb"><img src="${url}" alt=""></div>
+        <div class="file-card-name">${(name || '').substring(0, 20)}</div>
+        <button class="file-card-remove" onclick="removePlatformReportImage()">×</button>
+      </div>
+    `;
+  }
+
+  function removePlatformReportImage(){
+    platformReportImageFile = null;
+    document.getElementById('platform-report-file-input').value = '';
+    renderPlatformReportPreview(null);
+  }
+
+  // اجلب صورة المنصة المحفوظة سابقاً (لو موجودة) لنفس العميل والشهر والمنصة
+  async function loadStatsValues(){
+    if(!selectedClientId) return;
+    const month = document.getElementById('report-month').value;
+    if(!month) return;
+
+    try {
+      const { data, error } = await supabaseClient
+        .from('platform_reports')
+        .select('image_url')
+        .eq('client_id', selectedClientId)
+        .eq('month_key', month)
+        .eq('platform', currentStatsPlatform)
+        .maybeSingle();
+
+      if(error) throw error;
+
+      if(data && data.image_url){
+        renderPlatformReportPreview(data.image_url, 'الصورة المحفوظة');
+      } else {
+        renderPlatformReportPreview(null);
+      }
+    } catch(err) {
+      console.error('تعذر تحميل صورة المنصة:', err);
+    }
+  }
+
+  async function submitPlatformReport(){
+    if(!selectedClientId){
+      showAlert('من فضلك اختر عميل أولاً', 'error');
+      return;
+    }
+
+    const month = document.getElementById('report-month').value;
+    if(!month){
+      showAlert('من فضلك اختر شهراً', 'error');
+      return;
+    }
+
+    if(!platformReportImageFile){
+      showAlert('من فضلك ارفع صورة تقرير لهذه المنصة', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('submit-stats-btn');
+    btn.disabled = true;
+    btn.innerHTML = '⏳ جاري الحفظ...';
+
+    try {
+      const fileName = `${selectedClientId}/platform-${currentStatsPlatform}-${month}-${Date.now()}-${platformReportImageFile.name}`;
+      const { error: uploadError } = await supabaseClient.storage
+        .from('content-media')
+        .upload(fileName, platformReportImageFile);
+
+      if(uploadError) throw uploadError;
+
+      const { data: publicUrl } = supabaseClient.storage
+        .from('content-media')
+        .getPublicUrl(fileName);
+
+      const record = {
+        client_id: selectedClientId,
+        month_key: month,
+        platform: currentStatsPlatform,
+        image_url: publicUrl.publicUrl,
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await supabaseClient
+        .from('platform_reports')
+        .upsert([record], { onConflict: 'client_id,month_key,platform' });
+
+      if(error) throw error;
+
+      showAlert(`✅ تم حفظ صورة ${getPlatformLabel(currentStatsPlatform)} بنجاح!`, 'success');
+      platformReportImageFile = null;
+      document.getElementById('platform-report-file-input').value = '';
+
+    } catch(err) {
+      showAlert('❌ خطأ: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '✅ حفظ صورة هذه المنصة';
+    }
+  }
+
+  function getPlatformLabel(platform){
+    const labels = { facebook:'فيسبوك', instagram:'إنستجرام', tiktok:'تيك توك', youtube:'يوتيوب' };
+    return labels[platform] || platform;
+  }
+
+  // ===================== REPORT SUBMISSION =====================
+  function handleReportDragOver(e){
+    e.preventDefault();
+    document.getElementById('report-upload-area').classList.add('dragover');
+  }
+
+  function handleReportDragOut(){
+    document.getElementById('report-upload-area').classList.remove('dragover');
+  }
+
+  function handleReportDrop(e){
+    e.preventDefault();
+    document.getElementById('report-upload-area').classList.remove('dragover');
+    handleReportFileSelect({ target: { files: e.dataTransfer.files } });
+  }
+
+  function handleReportFileSelect(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    reportImageFile = file;
+    renderReportPreview();
+  }
+
+  function renderReportPreview(){
+    const container = document.getElementById('report-uploaded-preview');
+    if(!reportImageFile){
+      container.innerHTML = '';
+      return;
+    }
+    const thumb = URL.createObjectURL(reportImageFile);
+    container.innerHTML = `
+      <div class="file-card">
+        <div class="file-card-thumb"><img src="${thumb}" alt=""></div>
+        <div class="file-card-name">${reportImageFile.name.substring(0, 20)}</div>
+        <button class="file-card-remove" onclick="removeReportImage()">×</button>
+      </div>
+    `;
+  }
+
+  function removeReportImage(){
+    reportImageFile = null;
+    document.getElementById('report-file-input').value = '';
+    renderReportPreview();
+  }
+
+  async function submitReport(){
+    if(!selectedClientId){
+      showAlert('من فضلك اختر عميل أولاً', 'error');
+      return;
+    }
+
+    const month = document.getElementById('report-month').value;
+    if(!month){
+      showAlert('من فضلك اختر شهراً', 'error');
+      return;
+    }
+
+    if(!reportImageFile){
+      showAlert('من فضلك ارفع صورة التقرير', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('submit-report-btn');
+    btn.disabled = true;
+    btn.innerHTML = '⏳ جاري الرفع...';
+
+    try {
+      // ارفع صورة التقرير للتخزين
+      const fileName = `${selectedClientId}/report-${month}-${Date.now()}-${reportImageFile.name}`;
+      const { error: uploadError } = await supabaseClient.storage
+        .from('content-media')
+        .upload(fileName, reportImageFile);
+
+      if(uploadError) throw uploadError;
+
+      const { data: publicUrl } = supabaseClient.storage
+        .from('content-media')
+        .getPublicUrl(fileName);
+
+      const report = {
+        client_id: selectedClientId,
+        month_key: month,
+        report_image_url: publicUrl.publicUrl,
+        created_at: new Date().toISOString()
+      };
+
+      const { data, error } = await supabaseClient
+        .from('monthly_reports')
+        .upsert([report], { onConflict: 'client_id,month_key' });
+
+      if(error) throw error;
+
+      showAlert('✅ تم رفع التقرير بنجاح! سيراه العميل على الفور.', 'success');
+
+      // اعد تعيين الحقول
+      removeReportImage();
+
+    } catch(err) {
+      showAlert('❌ خطأ: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '✅ رفع التقرير';
+    }
+  }
+
+  // ===================== UTILITIES =====================
+  function showAlert(message, type = 'info'){
+    const container = document.getElementById('alerts-container');
+    const alert = document.createElement('div');
+    alert.className = `alert alert-${type}`;
+    alert.innerHTML = `
+      <span>${message}</span>
+      <button class="alert-close" onclick="this.parentElement.remove()">✕</button>
+    `;
+    container.insertBefore(alert, container.firstChild);
+
+    setTimeout(() => alert.remove(), 5000);
+  }
+
+  function escapeHtml(text){
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // ===================== STARTUP =====================
+  // init() يُستدعى بعد إدخال كلمة المرور بنجاح (انظر checkPassword)
+  document.getElementById('login-password').focus();
+  if(!supabaseClient){
+    showSupabaseNotConfigured();
+  }
+</script>
+
+</body>
+</html>
